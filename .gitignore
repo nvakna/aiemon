@@ -2,9 +2,4 @@
 # local settings and review builds on this machine.
 /*
 !/.gitignore
-!/dist/
-/dist/*
-!/dist/index.html
-
-# Allow a root-level entry point for GitHub Pages.
 !/index.html
