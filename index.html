@@ -3088,25 +3088,22 @@ window.addEventListener('storage',event=>{
  if(event.key===null||(mode==='ruri'&&event.key===aiKey&&!readRuriConsent(event.newValue))||
     (mode==='qwen'&&event.key===qwenKey&&event.newValue!==qwenVersion))engine.stop();
 });
-function resetMissingModel(mode){
- if(mode==='qwen'){
-   rememberQwen(false);
-   if(menu==='settings'&&modal.open&&selected===2)chooseMode(1);
-   engine.enable([],'ruri',resetMissingModel);
-   return;
- }
- rememberRuri(null);
- // Never interrupt a book or credits dialog that the user has already opened.
- if(!modal.open)settings(1);
+function startMedium(){
+ // The loader verifies cached files first and fetches only missing or damaged ones.
+ engine.enable(retrievalFiles.map(file=>file.key),'ruri');
 }
 home();
 renderLanguage();
 if(!preferLow){
- let mode='ruri';
- try{if(window.localStorage.getItem(qwenKey)===qwenVersion)mode='qwen'}catch{}
- // Medium is the default, but startup has an empty download allowlist.
- // Missing or corrupt files require a fresh choice before any network access.
- engine.enable([],mode,resetMissingModel);
+ let restoreHigh=false;
+ try{restoreHigh=window.localStorage.getItem(qwenKey)===qwenVersion}catch{}
+ if(restoreHigh){
+   engine.enable([],'qwen',()=>{
+     rememberQwen(false);
+     if(menu==='settings'&&modal.open&&selected===2)chooseMode(1);
+     startMedium();
+   });
+ }else startMedium();
 }
 
 </script></body></html>
