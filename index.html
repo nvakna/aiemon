@@ -1736,7 +1736,7 @@ function semanticWorker(){
     }
     return result;
   }
-  async function createEncoder(english,files,passages,version){
+  async function createEncoder(english,files,passages,version,wishPassages){
     const name=english?'BGE Small':'Ruri 30M';
     begin(name+' を起動中','Starting '+name);
     const json=bytes=>JSON.parse(new TextDecoder().decode(bytes));
@@ -1774,9 +1774,17 @@ function semanticWorker(){
       begin(name+' の動作を確認中','Testing '+name);
       await encode([queryPrefix+(english?'I want to fly':'空を飛んでみたい')]);
       const docs=await prepare(passages,version,english,encode);
+      // Keep the original table reusable by High and by existing installations.
+      const wishes=wishPassages?await prepare(wishPassages,version,english,encode):null;
       return async text=>{
         const [v]=await encode([queryPrefix+text]);
-        return docs.map(doc=>doc.reduce((s,x,i)=>s+x*v[i],0));
+        function cosine(doc){
+          let score=0;
+          for(let i=0;i<v.length;i++)score+=doc[i]*v[i];
+          return score;
+        }
+        if(!wishes)return docs.map(cosine);
+        return docs.map((doc,i)=>0.65*cosine(doc)+0.35*cosine(wishes[i]));
       };
     }catch(error){
       await session.release();
@@ -1831,7 +1839,8 @@ function semanticWorker(){
           const english=lang==='en';
           if(!(english?files.bgeWeights:files.weights))continue;
           try{
-            encoders[lang]=await createEncoder(english,files,english?data.englishPassages:data.passages,english?data.bgeVersion:data.version);
+            encoders[lang]=await createEncoder(english,files,english?data.englishPassages:data.passages,
+              english?data.bgeVersion:data.version,english?data.englishWishes:null);
           }catch(error){failure=error}
         }
         const languages=Object.keys(encoders);
@@ -1935,7 +1944,10 @@ function makeSearch(index,change){
      worker=launch(semanticWorker);
      const passages=items.map(x=>x.ja+'。'+x.examples.join('。')+'。'+x.answer);
      const englishPassages=items.map(({en})=>en.name+'. '+en.answer+' '+en.keywords.join(', '));
-     worker.postMessage({files,version:ruriVersion,bgeVersion,passages,englishPassages},Object.values(files));
+     // Medium adds one English passage per gadget. Ruri already includes examples.
+     const englishWishes=!qwen&&files.bgeWeights?
+       goalProfiles.map(([,goal,wish])=>'I want to '+goal+'. '+wish):null;
+     worker.postMessage({files,version:ruriVersion,bgeVersion,passages,englishPassages,englishWishes},Object.values(files));
    }catch(error){
      if(signal.aborted)return;
      if(onCacheMiss&&(error instanceof ModelCacheMiss||qwen)){
