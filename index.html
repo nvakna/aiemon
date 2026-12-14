@@ -1083,17 +1083,31 @@ function createIndex(items,assess) {
 const modelRoot='https://huggingface.co/onnx-community/ruri-v3-30m-ONNX/resolve/1b41a27f31213fc55a9c4653c067770e39406408/';
 const tokenizerRoot='https://huggingface.co/cl-nagoya/ruri-v3-30m/resolve/24899e5de370b56d179604a007c0d727bf144504/';
 const ortRoot='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
-// transferBytes estimates compressed transfers observed in a cold Chrome run.
+const bgeRoot='https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/';
+// transferBytes estimates compressed transfers. Both encoders share one runtime.
 // bytes and sha256 describe the exact decoded response from each pinned URL.
-const ruriFiles=[
+const runtimeFiles=[
  {key:'tokenizerModule',transferBytes:11000,url:'https://cdn.jsdelivr.net/npm/@huggingface/tokenizers@0.2.0/dist/tokenizers.min.mjs',bytes:36601,sha256:'258e46332101335ce8d95aed7745b19ac3b46d37f3e159a89cf894c2ea9b1d3a'},
  {key:'ortModule',transferBytes:22000,url:ortRoot+'ort.wasm.bundle.min.mjs',bytes:73054,sha256:'11e64bd8ffe11bd1a2a2f0d6275fdfbbba7262f0b76b99b53d228a8a22ef3d90'},
- {key:'wasm',transferBytes:2690000,url:ortRoot+'ort-wasm-simd-threaded.wasm',bytes:14239897,sha256:'3398c10d07d229bd91b364548e130e0e51a8e5704b88c7c083ebbeb78842dee2'},
+ {key:'wasm',transferBytes:2690000,url:ortRoot+'ort-wasm-simd-threaded.wasm',bytes:14239897,sha256:'3398c10d07d229bd91b364548e130e0e51a8e5704b88c7c083ebbeb78842dee2'}
+];
+const japaneseFiles=[
  {key:'tokenizerConfig',transferBytes:1400,url:tokenizerRoot+'tokenizer_config.json',bytes:3779,sha256:'34004511993472f15c7202074284c57788c161fb6567de164b8e0c0266f155e4'},
  {key:'tokenizerJson',transferBytes:1620000,url:tokenizerRoot+'tokenizer.json',bytes:6724873,sha256:'0a94ac9a0a02c067bdef25b72ae9f4ee33f48f552e55988d444f6d25eeb1d062'},
  {key:'weights',transferBytes:37048575,url:modelRoot+'onnx/model_quantized.onnx',bytes:37048575,sha256:'bd07545fa4eb8e7765939536944da1138a7e61441d81633adfa1faf218df6bb1'}
 ];
-const ruriVersion=ruriFiles.map(file=>file.sha256).join('.');
+const bgeFiles=[
+ {key:'bgeTokenizerConfig',transferBytes:366,url:bgeRoot+'tokenizer_config.json',bytes:366,sha256:'9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3'},
+ {key:'bgeTokenizerJson',transferBytes:180000,url:bgeRoot+'tokenizer.json',bytes:711396,sha256:'d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66'},
+ {key:'bgeWeights',transferBytes:34014426,url:bgeRoot+'onnx/model_quantized.onnx',bytes:34014426,sha256:'6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4'}
+];
+const ruriFiles=[...runtimeFiles,...japaneseFiles];
+const retrievalFiles=[...ruriFiles,...bgeFiles];
+const assetVersion=files=>files.map(file=>file.sha256).join('.');
+const ruriVersion=assetVersion(ruriFiles);
+const bgeVersion=assetVersion([...runtimeFiles,...bgeFiles]);
+const retrievalVersion=assetVersion(retrievalFiles);
+// Retain the previous cache name and URLs so Ruri installations only need BGE.
 const ruriCache='dora-pocket-ruri-files';
 async function verifiedBytes(response,file){
  if(response?.status!==200)return null;
@@ -1103,16 +1117,16 @@ async function verifiedBytes(response,file){
  const hex=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
  return hex===file.sha256?bytes:null;
 }
-async function cachedRuriFile(file){
+async function cachedRetrievalFile(file){
  try{return await verifiedBytes(await caches.match(file.url,{cacheName:ruriCache}),file)}
  catch{return null} // Storage may be blocked, evicted or unreadable.
 }
-async function missingRuriFiles(){
+async function missingRetrievalFiles(){
  const missing=[];
- for(const file of ruriFiles)if(!await cachedRuriFile(file))missing.push(file);
+ for(const file of retrievalFiles)if(!await cachedRetrievalFile(file))missing.push(file);
  return missing;
 }
-function ruriDownloadLabel(missing){
+function retrievalDownloadLabel(missing){
  let compressed=0,full=0;
  for(const file of missing){
    compressed+=file.transferBytes;
@@ -1125,26 +1139,37 @@ function ruriDownloadLabel(missing){
  const size=(low===high?high:low+ui('〜','–')+high)+(mb?' MB':' KB');
  return ui('ダウンロード目安：約'+size+'（実行用ファイル込み）','Download about '+size+' including the runtime');
 }
-async function loadRuriFiles(signal,progress,downloads){
- const files={};
- for(const [i,file] of ruriFiles.entries()){
-   signal.throwIfAborted();
-   const count=(i+1)+' / '+ruriFiles.length;
-   progress('Ruri のファイルを準備中（'+count+'）',null,'Preparing Ruri files ('+count+')');
-   let bytes=await cachedRuriFile(file);
-   if(!bytes){
+async function loadRetrievalFiles(signal,progress,downloads){
+ async function loadGroup(group){
+   const files={};
+   for(const file of group){
      signal.throwIfAborted();
-     // Honor the displayed estimate if storage changed since the consent check.
-     if(!downloads.includes(file.key))throw new ModelCacheMiss(ui('保存状況が変わりました。ダウンロード容量を確認してください','Saved files changed. Please check the download size again.'));
-     const response=await fetch(file.url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
-     bytes=await verifiedBytes(response,file);
-     if(!bytes)throw Error(ui('ファイルを確認できません（'+file.key+'）','Couldn’t verify '+file.key+'.'));
-     signal.throwIfAborted();
-     try{const cache=await caches.open(ruriCache);await cache.put(file.url,new Response(bytes))}
-     catch{/* The verified bytes still work for this session. */}
+     const count=(retrievalFiles.indexOf(file)+1)+' / '+retrievalFiles.length;
+     progress('検索用ファイルを準備中（'+count+'）',null,'Preparing search files ('+count+')');
+     let bytes=await cachedRetrievalFile(file);
+     if(!bytes){
+       signal.throwIfAborted();
+       // Never expand the download allowance when a cached file disappears.
+       if(!downloads.includes(file.key))throw new ModelCacheMiss(ui('保存状況が変わりました。ダウンロード容量を確認してください','Saved files changed. Please check the download size again.'));
+       const response=await fetch(file.url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+       bytes=await verifiedBytes(response,file);
+       if(!bytes)throw Error(ui('ファイルを確認できません（'+file.key+'）','Couldn’t verify '+file.key+'.'));
+       signal.throwIfAborted();
+       try{const cache=await caches.open(ruriCache);await cache.put(file.url,new Response(bytes))}
+       catch{/* The verified bytes still work for this session. */}
+     }
+     files[file.key]=bytes;
    }
-   files[file.key]=bytes;
+   return files;
  }
+ const files=await loadGroup(runtimeFiles);
+ // A missing or damaged model must not disable the other language, even offline.
+ let failure;
+ for(const group of [japaneseFiles,bgeFiles]){
+   try{Object.assign(files,await loadGroup(group))}
+   catch(error){signal.throwIfAborted();failure??=error}
+ }
+ if(!files.weights&&!files.bgeWeights)throw failure;
  return files;
 }
 
@@ -1275,7 +1300,7 @@ async function qwenInventory(){
  }
  return {missing,saved};
 }
-async function inspectQwen(includeRuri=false){
+async function inspectQwen(includeRetrieval=false){
  let problem=await qwenCompatibility();
  let inventory;
  try{inventory=await qwenInventory()}
@@ -1283,13 +1308,13 @@ async function inspectQwen(includeRuri=false){
    inventory={saved:0,missing:qwenFiles};
    problem||=ui('ブラウザーの保存領域を利用できません。','Browser storage isn’t available.');
  }
- const extra=includeRuri?await missingRuriFiles():[];
- const ruriBytes=extra.reduce((n,f)=>n+f.bytes,0);
+ const extra=includeRetrieval?await missingRetrievalFiles():[];
+ const retrievalBytes=extra.reduce((n,f)=>n+f.bytes,0);
  let space;
  try{space=await navigator.storage?.estimate()}catch{}
- const needed=qwenBytes-inventory.saved+ruriBytes;
+ const needed=qwenBytes-inventory.saved+retrievalBytes;
  const short=needed>0&&space&&space.quota-space.usage<needed;
- return {...inventory,ruriBytes,missing:[...inventory.missing,...extra.map(f=>({key:'ruri:'+f.key}))],
+ return {...inventory,retrievalBytes,missing:[...inventory.missing,...extra.map(f=>({key:'retrieval:'+f.key}))],
    problem:problem||(short?ui('保存領域が足りません。空き容量を増やしてください。','Free up some storage space and try again.'):'')};
 }
 async function deleteQwenFiles(){
@@ -1388,7 +1413,7 @@ function qwenWorker(){
      try{
        const {choice}=JSON.parse(output);
        if(choice==='X'||[...labels.slice(0,choices.length)].includes(choice))decision=choice;
-     }catch{/* Truncation keeps the Ruri match. */}
+     }catch{/* Truncation keeps the retrieval match. */}
      postMessage({serial,decision});
    }catch(error){
      // Never forward model output or user text as diagnostics.
@@ -1504,7 +1529,8 @@ async function gpuScorer(vectors, onLost){
 
 // The page transfers verified bytes. The worker only imports in-memory modules.
 function semanticWorker(){
-  let ort,session,tokenizer,padId,docs,englishDocs,stage;
+  let ort,Tokenizer,stage;
+  const encoders={};
   const send=(label,englishLabel)=>postMessage({label,englishLabel});
   function begin(label,englishLabel){
     stage=label;
@@ -1515,73 +1541,106 @@ function semanticWorker(){
     try{return await import(url)}
     finally{URL.revokeObjectURL(url)}
   }
-  function pool(hidden,mask){
+  function pool(hidden,mask,english){
     const [n,t,d]=hidden.dims;
-    if(d!==256||!n||!t)throw Error('Unexpected Ruri tensor dimensions');
-    const values=hidden.data, attention=mask.data;
-    const result=[];
+    if(d!==(english?384:256)||n!==mask.dims[0]||t!==mask.dims[1]||!t)throw Error('Unexpected embedding dimensions');
+    const values=hidden.data,result=[];
     for(let b=0;b<n;b++){
       const row=new Float32Array(d);
-      for(let j=0;j<t;j++){
-        const i=b*t+j;
-        if(!Number(attention[i]))continue;
-        for(let k=0;k<d;k++)row[k]+=values[i*d+k];
+      if(english){
+        // BGE uses the first token ([CLS]), even for a padded batch.
+        row.set(values.subarray(b*t*d,b*t*d+d));
+      }else{
+        // Ruri uses masked mean pooling. L2 normalization cancels the divisor.
+        for(let j=0;j<t;j++){
+          const i=b*t+j;
+          if(!Number(mask.data[i]))continue;
+          for(let k=0;k<d;k++)row[k]+=values[i*d+k];
+        }
       }
-      // L2(sum / count) is identical to L2(sum) for nonempty sequences.
       const norm=Math.hypot(...row);
-      if(!Number.isFinite(norm)||norm<1e-8)throw Error('Invalid Ruri vector');
+      if(!Number.isFinite(norm)||norm<1e-8)throw Error('Invalid embedding');
       result.push(row.map(x=>x/norm));
     }
     return result;
   }
-  async function encode(texts){
-    const rows=texts.map(text=>{
-      const {ids}=tokenizer.encode(text,{add_special_tokens:true});
-      // Keep both boundary tokens when truncating a passage.
-      return ids.length>384?[...ids.slice(0,383),ids.at(-1)]:ids;
-    });
-    const width=Math.max(...rows.map(row=>row.length));
-    const shape=[rows.length,width];
-    const ids=new BigInt64Array(rows.length*width).fill(padId);
-    const mask=new BigInt64Array(ids.length);
-    rows.forEach((row,i)=>{
-      ids.set(row.map(BigInt),i*width);
-      mask.fill(1n,i*width,i*width+row.length);
-    });
-    const inputs={input_ids:new ort.Tensor('int64',ids,shape),attention_mask:new ort.Tensor('int64',mask,shape)};
-    let out={};
+  async function createEncoder(english,files,passages,version){
+    const name=english?'BGE Small':'Ruri 30M';
+    begin(name+' を起動中','Starting '+name);
+    const json=bytes=>JSON.parse(new TextDecoder().decode(bytes));
+    const config=json(english?files.bgeTokenizerConfig:files.tokenizerConfig);
+    const tokenizer=new Tokenizer(json(english?files.bgeTokenizerJson:files.tokenizerJson),config);
+    const padId=BigInt(tokenizer.token_to_id(config.pad_token));
+    const weights=english?files.bgeWeights:files.weights;
+    const session=await ort.InferenceSession.create(new Uint8Array(weights),{executionProviders:['wasm']});
+    const limit=english?512:384;
+    const queryPrefix=english?'Represent this sentence for searching relevant passages: ':'検索クエリ: ';
+    async function encode(texts){
+      const rows=texts.map(text=>{
+        const {ids}=tokenizer.encode(text,{add_special_tokens:true});
+        return ids.length>limit?[...ids.slice(0,limit-1),ids.at(-1)]:ids;
+      });
+      const width=Math.max(...rows.map(row=>row.length));
+      const shape=[rows.length,width];
+      const ids=new BigInt64Array(rows.length*width).fill(padId);
+      const mask=new BigInt64Array(ids.length);
+      rows.forEach((row,i)=>{
+        ids.set(row.map(BigInt),i*width);
+        mask.fill(1n,i*width,i*width+row.length);
+      });
+      const inputs={input_ids:new ort.Tensor('int64',ids,shape),attention_mask:new ort.Tensor('int64',mask,shape)};
+      if(english)inputs.token_type_ids=new ort.Tensor('int64',new BigInt64Array(ids.length),shape);
+      let out={};
+      try{
+        out=await session.run(inputs);
+        return pool(out.last_hidden_state,inputs.attention_mask,english);
+      }finally{
+        for(const tensor of [...Object.values(inputs),...Object.values(out)])tensor.dispose();
+      }
+    }
     try{
-      out=await session.run(inputs);
-      return pool(out.last_hidden_state,inputs.attention_mask);
-    }finally{
-      for(const tensor of [...Object.values(inputs),...Object.values(out)])tensor.dispose();
+      begin(name+' の動作を確認中','Testing '+name);
+      await encode([queryPrefix+(english?'I want to fly':'空を飛んでみたい')]);
+      const docs=await prepare(passages,version,english,encode);
+      return async text=>{
+        const [v]=await encode([queryPrefix+text]);
+        return docs.map(doc=>doc.reduce((s,x,i)=>s+x*v[i],0));
+      };
+    }catch(error){
+      await session.release();
+      throw error;
     }
   }
-  async function prepare(passages,version){
+  async function prepare(passages,version,english,encode){
+    const width=english?384:256;
+    const scheme=english?'bge-small-en-v1.5-q8-cls-v1':'ruri-q8-mean-v1';
     let cache,key;
     try{
-      const signature=new TextEncoder().encode(JSON.stringify(['ruri-q8-mean-v1',version,passages]));
+      const signature=new TextEncoder().encode(JSON.stringify([scheme,version,passages]));
       const hash=await crypto.subtle.digest('SHA-256',signature);
       key='https://dorapocket.invalid/index/'+Array.from(new Uint8Array(hash)).join('-');
       cache=await caches.open('dora-pocket-v1');
       const hit=await cache.match(key);
       if(hit){
         const table=new Float32Array(await hit.arrayBuffer());
-        if(table.length===256*passages.length && table.every(Number.isFinite)){
-          return passages.map((_,i)=>table.subarray(i*256,i*256+256));
+        if(table.length===width*passages.length&&table.every(Number.isFinite)){
+          return passages.map((_,i)=>table.subarray(i*width,(i+1)*width));
         }
       }
     }catch{/* A local file or a private browser can have no persistent cache. */}
-    begin('道具の索引を作成中','Indexing gadgets');
+    const name=english?'BGE':'Ruri';
+    begin(name+' の索引を作成中','Indexing gadgets for '+name);
     const docs=[];
     for(let i=0;i<passages.length;i+=4){
-      send('ひみつ道具を読み込み中　'+i+' / '+passages.length,'Loading gadgets '+i+' / '+passages.length);
-      docs.push(...await encode(passages.slice(i,i+4).map(x=>'検索文書: '+x)));
+      const count=i+' / '+passages.length;
+      send(name+' の索引を作成中　'+count,'Indexing gadgets for '+name+' '+count);
+      const batch=passages.slice(i,i+4);
+      docs.push(...await encode(english?batch:batch.map(x=>'検索文書: '+x)));
     }
     if(docs.length!==passages.length)throw Error('Incomplete index');
     if(cache){
-      const table=new Float32Array(docs.length*256);
-      docs.forEach((row,i)=>table.set(row,i*256));
+      const table=new Float32Array(docs.length*width);
+      docs.forEach((row,i)=>table.set(row,i*width));
       try{await cache.put(key,new Response(table.buffer))}catch{}
     }
     return docs;
@@ -1590,28 +1649,26 @@ function semanticWorker(){
     try{
       if(data.passages){
         const files=data.files;
-        begin('Ruri 30M q8 を起動中','Starting Ruri 30M q8');
-        const {Tokenizer}=await importBytes(files.tokenizerModule);
+        begin('検索エンジンを起動中','Starting search');
+        ({Tokenizer}=await importBytes(files.tokenizerModule));
         ort=await importBytes(files.ortModule);
         ort.env.wasm.numThreads=1;
         ort.env.wasm.wasmBinary=new Uint8Array(files.wasm);
-        const json=bytes=>JSON.parse(new TextDecoder().decode(bytes));
-        const config=json(files.tokenizerConfig);
-        tokenizer=new Tokenizer(json(files.tokenizerJson),config);
-        padId=BigInt(tokenizer.token_to_id(config.pad_token));
-        session=await ort.InferenceSession.create(new Uint8Array(files.weights),{executionProviders:['wasm']});
-        begin('Ruri の動作を確認中','Testing Ruri');
-        await encode(['検索クエリ: 空を飛んでみたい']);
-        docs=await prepare(data.passages,data.version);
-        if(data.englishPassages)englishDocs=await prepare(data.englishPassages,data.version);
-        postMessage({ready:'WASM'});return;
+        let failure;
+        for(const lang of ['ja','en']){
+          const english=lang==='en';
+          if(!(english?files.bgeWeights:files.weights))continue;
+          try{
+            encoders[lang]=await createEncoder(english,files,english?data.englishPassages:data.passages,english?data.bgeVersion:data.version);
+          }catch(error){failure=error}
+        }
+        const languages=Object.keys(encoders);
+        if(!languages.length)throw failure||Error('No search model available');
+        postMessage({ready:'WASM',languages});return;
       }
-      if(data.text&&session&&docs){
+      if(data.text){
         stage='意味検索';
-        const [v]=await encode(['検索クエリ: '+data.text]);
-        const cosine=doc=>doc.reduce((s,x,i)=>s+x*v[i],0);
-        // Retain the Japanese semantic signal and add same-language evidence.
-        const scores=data.english&&englishDocs?docs.map((doc,i)=>(cosine(doc)+cosine(englishDocs[i]))/2):docs.map(cosine);
+        const scores=await encoders[data.english?'en':'ja'](data.text);
         if(!scores.every(Number.isFinite))throw Error('Invalid similarity');
         postMessage({scores,serial:data.serial});
       }
@@ -1632,10 +1689,10 @@ class ModelCacheMiss extends Error {}
 function makeSearch(index,change){
  let gpu=null,worker=null,judge=null,phase='off',status='',englishStatus='',method='',loadTimer,serial=0;
  const urls=[];
- let controller=null,mode='keyword',progress=null;
+ let controller=null,mode='keyword',progress=null,languages=[];
  const pending=new Map();
  const offlineName=()=>gpu?'WebGPU':'CPU';
- const describe=()=>({phase,status:ui(status,englishStatus),method,mode,progress,engine:offlineName()});
+ const describe=()=>({phase,status:ui(status,englishStatus),method,mode,progress,languages,engine:offlineName()});
  const refresh=()=>change(describe());
  withDeadline(gpuScorer(index.vectors,()=>{gpu=null;refresh()}),6500)
    .then(fn=>{gpu=fn;refresh()}).catch(()=>{gpu=null;refresh()});
@@ -1647,10 +1704,10 @@ function makeSearch(index,change){
     for(const url of urls.splice(0))URL.revokeObjectURL(url);
 
     pending.forEach(resolve=>resolve(null));pending.clear();
-    phase=detail?'failed':'off';method='';progress=null;
+    phase=detail?'failed':'off';method='';progress=null;languages=[];
     if(!detail)mode='keyword';
-    status=detail?'キーワード検索を利用中です。'+(mode==='qwen'?'Qwen':'Ruri')+' を利用できません（'+detail+'）。':'';
-    englishStatus=detail?'Using keyword search. '+(mode==='qwen'?'Qwen':'Ruri')+' is unavailable. '+englishDetail:'';
+    status=detail?'キーワード検索を利用中です。'+(mode==='qwen'?'Qwen':'検索モデル')+'を利用できません（'+detail+'）。':'';
+    englishStatus=detail?'Using keyword search. '+(mode==='qwen'?'Qwen':'The search model')+' is unavailable. '+englishDetail:'';
     refresh();
  }
  async function enable(downloads,selection='ruri',onCacheMiss){
@@ -1669,9 +1726,9 @@ function makeSearch(index,change){
    }
    report('モデルの準備中…',null,'Preparing the model…');
    try{
-     const model= qwen?await loadQwenFiles(signal,report,downloads.filter(k=>!k.startsWith('ruri:'))):null;
+     const model= qwen?await loadQwenFiles(signal,report,downloads.filter(k=>!k.startsWith('retrieval:'))):null;
      if(signal.aborted)return;
-     const files=await loadRuriFiles(signal,report,qwen?downloads.filter(k=>k.startsWith('ruri:')).map(k=>k.slice(5)):downloads);
+     const files=await loadRetrievalFiles(signal,report,qwen?downloads.filter(k=>k.startsWith('retrieval:')).map(k=>k.slice('retrieval:'.length)):downloads);
      if(signal.aborted)return;
      const ready=new Set();
      // Chrome can reject module worker startup from a locally opened file.
@@ -1684,9 +1741,10 @@ function makeSearch(index,change){
        active.onmessage=({data})=>{
         if(signal.aborted)return;
         if(data.failed)return stop(data.stage+'　'+(data.reason||'GPU の空きメモリを確認して再試行してください'),
-          active===judge?'Check available GPU memory and try again.':'Ruri couldn’t process the request. Please try again.');
+          active===judge?'Check available GPU memory and try again.':'The search model couldn’t process the request. Please try again.');
         if(data.serial!==undefined){pending.get(data.serial)?.(active===judge?data.decision:data.scores);pending.delete(data.serial);return}
         if(data.ready){
+          if(active===worker)languages=data.languages;
           ready.add(active);
           if(ready.size<(qwen?2:1))return;
           clearTimeout(loadTimer);method=qwen?'WASM + WebGPU':data.ready;phase='ready';progress=null;
@@ -1705,7 +1763,7 @@ function makeSearch(index,change){
      worker=launch(semanticWorker);
      const passages=items.map(x=>x.ja+'。'+x.examples.join('。')+'。'+x.answer);
      const englishPassages=items.map(({en})=>en.name+'. '+en.answer+' '+en.keywords.join(', '));
-     worker.postMessage({files,version:ruriVersion,passages,englishPassages},Object.values(files));
+     worker.postMessage({files,version:ruriVersion,bgeVersion,passages,englishPassages},Object.values(files));
    }catch(error){
      if(signal.aborted)return;
      if(onCacheMiss&&(error instanceof ModelCacheMiss||qwen)){
@@ -1716,14 +1774,15 @@ function makeSearch(index,change){
  }
  async function run(text,discovered){
    const id=++serial;
-   const hybrid=phase==='ready';
-   const useQwen=phase==='ready'&&mode==='qwen';
+   const english=englishWish(text);
+   const hybrid=phase==='ready'&&languages.includes(english?'en':'ja');
+   const useQwen=hybrid&&mode==='qwen';
    const fast=gpu?withDeadline(gpu(index.query(text,hybrid)),500).catch(()=>{gpu=null;refresh();return null}):null;
    let neural=null;
    const active=worker;
    if(hybrid){
      neural=withDeadline(new Promise(resolve=>{
-       pending.set(id,resolve);worker.postMessage({serial:id,text,english:englishWish(text)});
+       pending.set(id,resolve);worker.postMessage({serial:id,text,english});
      }),4500).catch(()=>{if(worker===active)stop('意味検索のタイムアウト','Semantic search timed out.');return null}).finally(()=>pending.delete(id));
    }
    const [similarities,dense]=await Promise.all([fast,neural]);
@@ -1735,7 +1794,7 @@ function makeSearch(index,change){
    if(!candidates.length)return rows;
    const choices=candidates.map(({item})=>qwenChoice(item,text));
    const decision=await withDeadline(new Promise(resolve=>{
-     pending.set(id,resolve);judge.postMessage({serial:id,text,choices,english:englishWish(text)});
+     pending.set(id,resolve);judge.postMessage({serial:id,text,choices,english});
    }),30000).catch(()=>{if(worker===active)stop('AI 検索のタイムアウト','AI search timed out.');return null}).finally(()=>pending.delete(id));
    return active===worker?applyQwenChoice(rows,candidates,checkedQwenChoice(text,candidates,decision)):rows;
  }
@@ -2201,13 +2260,13 @@ let menu='';
 // The old default-on preference cannot establish consent for these files.
 const aiKey='dorapocket.ruri.opt-in.v1';
 function rememberRuri(downloads){
- const consent=downloads?{version:ruriVersion,downloads}:null;
+ const consent=downloads?{version:retrievalVersion,downloads}:null;
  try{window.localStorage.setItem(aiKey,JSON.stringify(consent))}catch{}
 }
 function readRuriConsent(value){
  try{
    const consent=JSON.parse(value);
-   if(consent?.version===ruriVersion&&Array.isArray(consent.downloads))return consent.downloads;
+   if(consent?.version===retrievalVersion&&Array.isArray(consent.downloads))return consent.downloads;
  }catch{}
  return null;
 }
@@ -2220,7 +2279,11 @@ const modeNames=()=>ui(['低','中','高'],['Low','Medium','High']);
 function modeLabel(state){
   const loading=state.phase==='loading';
   const level=loading||state.phase==='ready'?modes.indexOf(state.mode):0;
-  $('aiMode').textContent=ui('推論レベル　','Reasoning · ')+modeNames()[level]+(loading?ui('（準備中）',' (loading)'):'');
+  let suffix=loading?ui('（準備中）',' (loading)'):'';
+  if(state.phase==='ready'&&state.languages.length===1){
+    suffix=state.languages.includes('ja')?ui('（日本語のみ）',' (Japanese only)'):ui('（英語のみ）',' (English only)');
+  }
+  $('aiMode').textContent=ui('推論レベル　','Reasoning · ')+modeNames()[level]+suffix;
 }
 let lastPhase='off';
 const engine=makeSearch(index,state=>{
@@ -2428,15 +2491,15 @@ function switchMode(level,downloads){
  }
  engine.enable(downloads,modes[level]);
 }
-const mediumDescription=()=>ui('お願いと意味が近い道具を探します。','Find gadgets that match the meaning of your wish.');
+const mediumDescription=()=>ui('日本語はRuri、英語はBGEでお願いの意味に合う道具を探します。','Match the meaning of your wish with Ruri for Japanese and BGE for English.');
 function chooseMode(level){
  selected=level;
- const modelNames=[ui('キーワード検索（AIなし）','Keyword search (no AI)'),'Ruri 30M','Ruri 30M + Qwen3-4B'];
+ const modelNames=[ui('キーワード検索（AIなし）','Keyword search (no AI)'),'Ruri 30M + BGE Small','Ruri + BGE + Qwen3-4B'];
  const descriptions=[
    ui('お願いのキーワードから道具を探します。','Find gadgets using words in your wish.'),
    mediumDescription(),
-   ui('Ruriが候補を探し、Qwenが条件に合う道具を選びます。WebGPUと約3.4 GBのGPUメモリが必要です。',
-     'Ruri finds candidates and Qwen checks them against your wish. Requires WebGPU and about 3.4 GB of GPU memory.')
+   ui('日本語はRuri、英語はBGEで候補を探し、Qwenが条件に合う道具を選びます。WebGPUと約3.4 GBのGPUメモリが必要です。',
+     'Ruri (Japanese) or BGE (English) finds candidates for Qwen to check. Requires WebGPU and about 3.4 GB of GPU memory.')
  ];
  const slider=$('searchLevel');
  slider.value=String(level);
@@ -2451,13 +2514,17 @@ let renderedState='';
 function updateSettings(state,force=false){
  const loading=state.phase==='loading',ready=state.phase==='ready';
  const same=state.mode===modes[selected];
+ const partial=ready&&state.languages.length===1;
  const button=$('model'),download=$('modelDownload'),remove=$('deleteQwen');
  const status=$('panelStatus'),meter=$('modelProgress');
  const key=state.mode+':'+state.phase;
  const unchanged=!force&&renderedState===key;
  if(unchanged&&!(loading&&same))return;
- status.hidden=!same||!(loading||state.phase==='failed');
+ status.hidden=!same||!(partial||loading||state.phase==='failed');
  status.textContent=status.hidden?'':state.status;
+ if(same&&partial)status.textContent=state.languages.includes('ja')?
+   ui('BGEが利用できないため、英語はキーワードで検索します。','BGE is unavailable. English wishes use keyword search.'):
+   ui('Ruriが利用できないため、日本語はキーワードで検索します。','Ruri is unavailable. Japanese wishes use keyword search.');
  status.className=state.phase==='failed'?'error':'';
  meter.hidden=!same||!loading||!Number.isFinite(state.progress);
  if(!meter.hidden)meter.value=state.progress;
@@ -2476,7 +2543,7 @@ function updateSettings(state,force=false){
    return;
  }
  const qwen=selected===2;
- const active=same&&(loading||ready);
+ const active=same&&(loading||ready&&!partial);
  if(active){
    download.hidden=loading||!qwen;
    button.textContent=loading?ui('準備を中止する','Cancel setup'):ui('完了','Done');
@@ -2487,13 +2554,13 @@ function updateSettings(state,force=false){
    button.textContent=same&&state.phase==='failed'?ui('再試行','Retry'):ui(modeNames()[selected]+'に変更','Use '+modeNames()[selected]);
  }
  download.textContent=ui('保存状況を確認中…','Checking saved files…');
- const inventory=qwen?inspectQwen(true):missingRuriFiles().then(missing=>({missing}));
- inventory.then(({missing,saved,problem,ruriBytes=0})=>{
+ const inventory=qwen?inspectQwen(true):missingRetrievalFiles().then(missing=>({missing}));
+ inventory.then(({missing,saved,problem,retrievalBytes=0})=>{
    if(!valid())return;
    if(qwen){
-     const amount=qwenBytes-saved+ruriBytes;
-     download.textContent=amount?ui('追加ダウンロード　約 ','Download about ')+formatModelBytes(amount):ui('両モデル保存済み（追加ダウンロード不要）','Both models saved. No download needed.');
-     if(ruriBytes)download.textContent+=ui('（Ruri '+formatModelBytes(ruriBytes)+' を含む）',' (includes '+formatModelBytes(ruriBytes)+' for Ruri)');
+     const amount=qwenBytes-saved+retrievalBytes;
+     download.textContent=amount?ui('追加ダウンロード　約 ','Download about ')+formatModelBytes(amount):ui('全モデル保存済み（追加ダウンロード不要）','All models saved. No download needed.');
+     if(retrievalBytes)download.textContent+=ui('（検索モデル '+formatModelBytes(retrievalBytes)+' を含む）',' (includes '+formatModelBytes(retrievalBytes)+' for retrieval)');
      if(saved&&amount)download.textContent+=ui('（'+formatModelBytes(saved)+' 保存済み）',' ('+formatModelBytes(saved)+' saved)');
      if(saved){
        remove.hidden=false;
@@ -2514,14 +2581,15 @@ function updateSettings(state,force=false){
        };
      }
    }else{
-     download.textContent=ruriDownloadLabel(missing);
-     if(missing.length)$('modeDescription').textContent+=ui(' ダウンロードせずに使うには「低」を選んでください。',' Choose Low to continue without a download.');
+     download.textContent=retrievalDownloadLabel(missing);
+     if(missing.length&&!partial)$('modeDescription').textContent+=ui(' ダウンロードせずに使うには「低」を選んでください。',' Choose Low to continue without a download.');
    }
    if(active)return;
    if(problem){
      status.hidden=false;status.className='error';status.textContent=problem;
      button.textContent=ui('この端末では利用できません','Unavailable on this device');return;
    }
+   if(same&&partial&&!missing.length)button.textContent=ui('再試行','Retry');
    if(missing.length&&!(same&&state.phase==='failed'))button.textContent=ui('ダウンロードして使う','Download and use');
    const level=selected,downloads=missing.map(file=>file.key);
    button.onclick=()=>{if(valid())switchMode(level,downloads)};
