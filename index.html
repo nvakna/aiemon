@@ -2282,16 +2282,21 @@ function withGoals(base,items,profiles,model,assess=applyConfidence,interpret){
    // High delegates the final confidence decision to Qwen.
    const context=dense&&interpret&&!need?interpret(text,en,ctx):null;
    const eligible=id=>!context?.avoid.has(id)&&(en?!exceedsEnglishLimits(s,id):!exceedsJapaneseLimits(ctx,id)&&!unsupportedGoal(ctx,catalog.get(id)));
+   // Medium can challenge an early keyword lead. Low and High keep the original ordering.
+   const medium=Boolean(dense)&&!useQwen;
    function scorePool(available){
      if(!entries.has(lang))entries.set(lang,goalRetriever(items,profiles,en));
      const pool=entries.get(lang)(text,dense,context),candidates=[];
      for(const c of pool){
        if(!available.has(c.id)||c.id==='angel'||!eligible(c.id))continue;
        c.value=scoreCandidate(c.features,model[lang]);
+       // features[5] is the normalized semantic score. Only reward support above
+       // three standard deviations. Keep the fitted value for confidence and eligibility.
+       c.priority=medium&&en?c.value+Math.max(0,c.features[5]-.75):c.value;
        candidates.push(c);
        if(candidates.length===20)break;
      }
-     candidates.sort((a,b)=>b.value-a.value);
+     candidates.sort((a,b)=>b.priority-a.priority);
      return {pool,candidates};
    }
    // Keep the original winner unless it is already in the book. Work from
@@ -2341,17 +2346,27 @@ function withGoals(base,items,profiles,model,assess=applyConfidence,interpret){
      return [{item:chosen.item,score:chosen.score,direct:true},...rows.filter(r=>r!==chosen)];
    }
    const reconsider=context&&(context.prefer.size||context.avoid.has(first.item.id));
-   if(!dense||!reconsider&&!first.uncertain&&first.score>(en?2:1.45))return preferNew(rows);
+   if(!dense)return preferNew(rows);
+   if(!reconsider&&!first.uncertain){
+     let threshold=en?2:1.45;
+     // A large semantic disagreement weakens the first-pass shortcut.
+     // The full comparison still has to clear its normal floor and margin.
+     if(medium&&first.score>threshold){
+       const gap=Math.max(...dense)-dense[positions.get(first.item.id)];
+       threshold+=4*Math.max(0,gap-.025);
+     }
+     if(first.score>threshold)return preferNew(rows);
+   }
    const {pool,candidates}=scorePool(available);
    const [best,second]=candidates;
    const fallback=()=>[{...first,uncertain:true,reason:'context'},...rows.slice(1)];
    if(!best)return context?.avoid.has(first.item.id)?fallback():preferNew(rows,candidates);
-   const margin=best.value-(second?.value||0);
+   const margin=best.priority-(second?.priority||0);
    let result=rows;
    if((best.id!==first.item.id||first.uncertain)&&best.value>=model.floor[lang]&&
       margin>=model.gap[lang]&&(best.hits||best.goal||!first.uncertain)){
      const chosen=available.get(best.id);
-     const order=[chosen,...candidates.slice(1).map(c=>available.get(c.id))];
+     const order=[chosen,...candidates.slice(1).sort((a,b)=>b.value-a.value).map(c=>available.get(c.id))];
      const seen=new Set(order);
      result=[{item:chosen.item,score:chosen.score,goalScore:best.value},...order.slice(1),...rows.filter(r=>!seen.has(r))];
    }
