@@ -1,0 +1,614 @@
+{
+  "low": {
+    "release": {
+      "positive": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 8
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 225,
+        "incompatible": 21,
+        "declines": 41
+      },
+      "train": {
+        "n": 285,
+        "correct": 163,
+        "incompatible": 15,
+        "declines": 26
+      },
+      "validation": {
+        "n": 65,
+        "correct": 33,
+        "incompatible": 4,
+        "declines": 10
+      },
+      "test": {
+        "n": 46,
+        "correct": 29,
+        "incompatible": 2,
+        "declines": 5
+      }
+    },
+    "guard": {
+      "positive": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 9
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 212,
+        "incompatible": 20,
+        "declines": 60
+      },
+      "train": {
+        "n": 285,
+        "correct": 152,
+        "incompatible": 14,
+        "declines": 42
+      },
+      "validation": {
+        "n": 65,
+        "correct": 31,
+        "incompatible": 4,
+        "declines": 13
+      },
+      "test": {
+        "n": 46,
+        "correct": 29,
+        "incompatible": 2,
+        "declines": 5
+      }
+    },
+    "coverage": {
+      "positive": {
+        "n": 24,
+        "correct": 19,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 17,
+        "incompatible": 0,
+        "declines": 10
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 216,
+        "incompatible": 20,
+        "declines": 63
+      },
+      "train": {
+        "n": 285,
+        "correct": 154,
+        "incompatible": 13,
+        "declines": 43
+      },
+      "validation": {
+        "n": 65,
+        "correct": 33,
+        "incompatible": 5,
+        "declines": 14
+      },
+      "test": {
+        "n": 46,
+        "correct": 29,
+        "incompatible": 2,
+        "declines": 6
+      }
+    },
+    "swaps": {
+      "positive": {
+        "n": 24,
+        "correct": 19,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 8
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 213,
+        "incompatible": 17,
+        "declines": 54
+      },
+      "train": {
+        "n": 285,
+        "correct": 151,
+        "incompatible": 11,
+        "declines": 36
+      },
+      "validation": {
+        "n": 65,
+        "correct": 33,
+        "incompatible": 4,
+        "declines": 13
+      },
+      "test": {
+        "n": 46,
+        "correct": 29,
+        "incompatible": 2,
+        "declines": 5
+      }
+    },
+    "guardProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 9
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 225,
+        "incompatible": 21,
+        "declines": 41
+      },
+      "train": {
+        "n": 285,
+        "correct": 163,
+        "incompatible": 15,
+        "declines": 26
+      },
+      "validation": {
+        "n": 65,
+        "correct": 33,
+        "incompatible": 4,
+        "declines": 10
+      },
+      "test": {
+        "n": 46,
+        "correct": 29,
+        "incompatible": 2,
+        "declines": 5
+      }
+    },
+    "coverageProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 19,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 17,
+        "incompatible": 0,
+        "declines": 10
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 231,
+        "incompatible": 21,
+        "declines": 41
+      },
+      "train": {
+        "n": 285,
+        "correct": 167,
+        "incompatible": 14,
+        "declines": 26
+      },
+      "validation": {
+        "n": 65,
+        "correct": 34,
+        "incompatible": 5,
+        "declines": 10
+      },
+      "test": {
+        "n": 46,
+        "correct": 30,
+        "incompatible": 2,
+        "declines": 5
+      }
+    },
+    "swapsProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 19,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 8
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 229,
+        "incompatible": 21,
+        "declines": 41
+      },
+      "train": {
+        "n": 285,
+        "correct": 165,
+        "incompatible": 14,
+        "declines": 26
+      },
+      "validation": {
+        "n": 65,
+        "correct": 34,
+        "incompatible": 5,
+        "declines": 10
+      },
+      "test": {
+        "n": 46,
+        "correct": 30,
+        "incompatible": 2,
+        "declines": 5
+      }
+    }
+  },
+  "medium": {
+    "release": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 1
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 372,
+        "incompatible": 9,
+        "declines": 3
+      },
+      "train": {
+        "n": 285,
+        "correct": 273,
+        "incompatible": 4,
+        "declines": 1
+      },
+      "validation": {
+        "n": 65,
+        "correct": 58,
+        "incompatible": 2,
+        "declines": 1
+      },
+      "test": {
+        "n": 46,
+        "correct": 41,
+        "incompatible": 3,
+        "declines": 1
+      }
+    },
+    "guard": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 19,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 349,
+        "incompatible": 9,
+        "declines": 26
+      },
+      "train": {
+        "n": 285,
+        "correct": 254,
+        "incompatible": 4,
+        "declines": 20
+      },
+      "validation": {
+        "n": 65,
+        "correct": 55,
+        "incompatible": 2,
+        "declines": 4
+      },
+      "test": {
+        "n": 46,
+        "correct": 40,
+        "incompatible": 3,
+        "declines": 2
+      }
+    },
+    "coverage": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 20,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 318,
+        "incompatible": 16,
+        "declines": 26
+      },
+      "train": {
+        "n": 285,
+        "correct": 233,
+        "incompatible": 10,
+        "declines": 19
+      },
+      "validation": {
+        "n": 65,
+        "correct": 46,
+        "incompatible": 4,
+        "declines": 5
+      },
+      "test": {
+        "n": 46,
+        "correct": 39,
+        "incompatible": 2,
+        "declines": 2
+      }
+    },
+    "full": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 17,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 313,
+        "incompatible": 18,
+        "declines": 25
+      },
+      "train": {
+        "n": 285,
+        "correct": 230,
+        "incompatible": 12,
+        "declines": 19
+      },
+      "validation": {
+        "n": 65,
+        "correct": 46,
+        "incompatible": 4,
+        "declines": 4
+      },
+      "test": {
+        "n": 46,
+        "correct": 37,
+        "incompatible": 2,
+        "declines": 2
+      }
+    },
+    "swaps": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 313,
+        "incompatible": 22,
+        "declines": 18
+      },
+      "train": {
+        "n": 285,
+        "correct": 226,
+        "incompatible": 16,
+        "declines": 13
+      },
+      "validation": {
+        "n": 65,
+        "correct": 49,
+        "incompatible": 3,
+        "declines": 3
+      },
+      "test": {
+        "n": 46,
+        "correct": 38,
+        "incompatible": 3,
+        "declines": 2
+      }
+    },
+    "guardProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 19,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 372,
+        "incompatible": 9,
+        "declines": 3
+      },
+      "train": {
+        "n": 285,
+        "correct": 273,
+        "incompatible": 4,
+        "declines": 1
+      },
+      "validation": {
+        "n": 65,
+        "correct": 58,
+        "incompatible": 2,
+        "declines": 1
+      },
+      "test": {
+        "n": 46,
+        "correct": 41,
+        "incompatible": 3,
+        "declines": 1
+      }
+    },
+    "coverageProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 20,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 373,
+        "incompatible": 8,
+        "declines": 3
+      },
+      "train": {
+        "n": 285,
+        "correct": 273,
+        "incompatible": 4,
+        "declines": 1
+      },
+      "validation": {
+        "n": 65,
+        "correct": 58,
+        "incompatible": 2,
+        "declines": 1
+      },
+      "test": {
+        "n": 46,
+        "correct": 42,
+        "incompatible": 2,
+        "declines": 1
+      }
+    },
+    "fullProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 17,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 373,
+        "incompatible": 8,
+        "declines": 3
+      },
+      "train": {
+        "n": 285,
+        "correct": 273,
+        "incompatible": 4,
+        "declines": 1
+      },
+      "validation": {
+        "n": 65,
+        "correct": 58,
+        "incompatible": 2,
+        "declines": 1
+      },
+      "test": {
+        "n": 46,
+        "correct": 42,
+        "incompatible": 2,
+        "declines": 1
+      }
+    },
+    "swapsProtected": {
+      "positive": {
+        "n": 24,
+        "correct": 24,
+        "incompatible": 0,
+        "declines": 0
+      },
+      "negative": {
+        "n": 24,
+        "correct": 18,
+        "incompatible": 0,
+        "declines": 3
+      },
+      "preferences": {
+        "n": 396,
+        "correct": 373,
+        "incompatible": 7,
+        "declines": 3
+      },
+      "train": {
+        "n": 285,
+        "correct": 272,
+        "incompatible": 4,
+        "declines": 1
+      },
+      "validation": {
+        "n": 65,
+        "correct": 59,
+        "incompatible": 1,
+        "declines": 1
+      },
+      "test": {
+        "n": 46,
+        "correct": 42,
+        "incompatible": 2,
+        "declines": 1
+      }
+    }
+  }
+}
