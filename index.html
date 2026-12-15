@@ -2478,13 +2478,26 @@ function withGoals(base,items,profiles,model,assess=applyConfidence,interpret){
  return {...base,rank};
 }
 
+const capabilityProfiles={"batUmbrella":{"actions":["fly","travel"],"environments":["air"]},"cloudCraft":{"actions":["fly","travel"],"environments":["air"]},"copter":{"actions":["fly","travel"],"environments":["air"]},"deepCream":{"actions":["protect"],"environments":["underwater"]},"diveGondola":{"actions":["travel"],"environments":["underwater"]},"door":{"actions":["travel"],"environments":["ground"]},"earthSuit":{"actions":["swim"],"environments":["ground"]},"floatFins":{"actions":["swim"],"environments":["simulated"]},"galaxyTrain":{"actions":["travel"],"environments":["space"]},"gills":{"actions":["breathe"],"environments":["underwater"]},"hangGlider":{"actions":["fly","travel"],"environments":["air"]},"indoorSwimmer":{"actions":["swim"],"environments":["indoor"]},"insectPill":{"actions":["fly","travel"],"environments":["air"]},"insectPlane":{"actions":["fly","travel"],"environments":["air"]},"jumpSub":{"actions":["travel"],"environments":["underwater"]},"machine":{"actions":["travel"],"environments":["time"]},"miniPlane":{"actions":["fly","travel"],"environments":["air"]},"pedalPlane":{"actions":["fly","travel"],"environments":["air"]},"planetProbe":{"actions":["observe"],"environments":["space"]},"saucerKit":{"actions":["fly","travel"],"environments":["air"]},"seaBoots":{"actions":["walk"],"environments":["underwater"]},"slowMirror":{"actions":["observe"],"environments":["time"]},"spaceBoard":{"actions":["simulate"],"environments":["space"]},"spaceCream":{"actions":["protect","walk"],"environments":["space"]},"spaceHelmet":{"actions":["simulate"],"environments":["space"]},"starGlobe":{"actions":["simulate"],"environments":["space"]},"swimPowder":{"actions":["swim"],"environments":["ground"]},"timeBelt":{"actions":["travel"],"environments":["time"]},"timePhone":{"actions":["communicate"],"environments":["time"]},"timeRoom":{"actions":["travel"],"environments":["time"]},"tool510":{"actions":["observe"],"environments":["time"]},"tool546":{"actions":["spiritTravel"],"environments":["time"]},"tool559":{"actions":["fly","travel"],"environments":["air"]},"tool602":{"actions":["swim"],"environments":["ground"]},"tool618":{"actions":["fly","travel"],"environments":["air"]},"tool635":{"actions":["fly","swim","travel"],"environments":["air"]},"tool639":{"actions":["travel"],"environments":["ground"]},"tool729":{"actions":["observe"],"environments":["time"]},"tool740":{"actions":["travel"],"environments":["underwater"]},"tool812":{"actions":["swim"],"environments":["underwater"]},"tool813":{"actions":["fly","travel"],"environments":["space"]},"tool860":{"actions":["breathe","travel"],"environments":["underwater"]},"tool872":{"actions":["observe"],"environments":["space"]},"tool873":{"actions":["fly","travel"],"environments":["air"]},"tool880":{"actions":["protect","walk"],"environments":["space"]},"tool919":{"actions":["fly","travel"],"environments":["air"]},"tool927":{"actions":["fly","travel"],"environments":["air"]},"tool935":{"actions":["launch"],"environments":["space"]},"tool936":{"actions":["illuminate"],"environments":["underwater"]},"tool952":{"actions":["launch"],"environments":["space"]},"tool966":{"actions":["fly","travel"],"environments":["air"]},"tool979":{"actions":["fly","travel"],"environments":["air"]},"tool980":{"actions":["protect","walk"],"environments":["space"]},"tv":{"actions":["observe"],"environments":["time"]},"vehicleShoes":{"actions":["travel"],"environments":["ground","water","underwater"]},"waterRope":{"actions":["walk"],"environments":["underwater"]}};
 // Medium and High share these cues. A setting can narrow an operation
 // but cannot establish it alone. Keep labels and encoder passages intact.
 const backgroundWords=new Set(goalWords('private personal public local real regular special same own normal ordinary little big small new good bad best favorite person family first last next right every day week year month minute hour morning afternoon evening night today tomorrow yesterday two three four five six seven eight nine ten hundred thousand',true));
 function mediumContext(text,en,ctx){
  const prefer=new Map(),avoid=new Set(),background=new Set();
- const request=id=>prefer.set(id,1.25);
+ const request=id=>{if(!avoid.has(id))prefer.set(id,1.25)};
  const skip=(...ids)=>ids.forEach(id=>avoid.add(id));
+ const constraint=travelConstraint(text,en);
+ if(constraint){
+   const [action,environment]=constraint;
+   const profiles=Object.entries(capabilityProfiles);
+   const matches=new Set(profiles.filter(([,p])=>p.actions.includes(action)&&p.environments.includes(environment)).map(([id])=>id));
+   if(matches.size){
+     for(const [id,p] of profiles){
+       if(matches.has(id))request(id);
+       else if(p.actions.includes(action)||p.environments.includes(environment))skip(id);
+     }
+   }
+ }
  if(en){
    const s=englishWords(text).split(/\b(?:but i|rather than that|instead i)\b/).at(-1).trim();
    // Keep a lead action separate from the setting of that action.
@@ -2580,6 +2593,37 @@ function mediumContext(text,en,ctx){
    if(/喧嘩|けんか|言い争|口論|争い|言い合い/.test(s)&&/やめさせ|仲裁|止め|静め|おさめ|終わらせ/.test(s))request('peaceAntenna');
  }
  return {background,prefer,avoid};
+}
+
+// Require a destination attached to an action, not merely a topic word.
+function travelConstraint(text,en){
+ if(en){
+   const s=englishWords(text).split(/\b(?:but i|instead i)\b/).at(-1);
+   if(/\b(?:not|never|dont|avoid|pretend|simulate|simulation|toy|model|unmanned|spirit|soul|prevent|stop|observe|game|dream|imagine|watch|picture|movie|video|look like|rather than|instead of)\b/.test(s))return;
+   if(/\b(?:see|watch) .{0,35}\b(?:fly|flying|go|going) (?:to|into)\b/.test(s))return;
+   const journey=s.match(/\b((?:fly|flying)(?: me| us)?|travel|go|going|take me|send me|ride|blast off) (?:to|into) (?:the )?(?:outer space|space|moon|mars|orbit)\b(?! (?:station model|game|museum|camp|movie|simulator|helmet|suit|exhibit|center))/);
+   if(journey)return [journey[1].startsWith('fly')?'fly':'travel','space'];
+   if(/\b(?:go|travel|take me|return|fly) (?:(?:back )?to (?:yesterday|the past|the future)|(?:back|forward) in time|through time)\b/.test(s)&&!/\b(?:in time for|yesterday s)\b/.test(s))return ['travel','time'];
+   if(/\b(?:travel underwater|(?:go|travel|take me) to the (?:seabed|ocean floor))\b/.test(s))return ['travel','underwater'];
+   if(/\b(?:breathe|breathing) (?:underwater|under water|under the sea|below the surface)\b/.test(s))return ['breathe','underwater'];
+   if(/\b(?:swim|swimming) (?:underwater|under water|under the sea|in the ocean)\b/.test(s))return ['swim','underwater'];
+   if(/\b(?:swim|swimming) (?:indoors|in (?:my|the) (?:room|bedroom|house))\b/.test(s))return ['swim','indoor'];
+   if(/\b(?:swim|swimming) (?:in|through) (?:the )?(?:solid )?(?:ground|earth|soil)\b/.test(s))return ['swim','ground'];
+ }else{
+   // Discard rejected alternatives before normalization removes quotation marks.
+   const s=text.normalize('NFKC').split(/[。.!?\n]+/u).map(fold)
+     .filter(part=>!/(?:という意味|ということ|わけ|訳)(?:じゃ|では)(?:ない|ありません)/.test(part))
+     .map(part=>part.split(/(?:じゃ|では)なくて?/).at(-1)).join('\n');
+   if(/ごっこ|ふり|気分|行かない|行く夢|げーむ|すごろく|映像|映画|見たい|たくない|行かず|ではなく|じゃなく/.test(s))return;
+   const journey=s.match(/(?:宇宙|火星|(?:^|[はがをで、])月)(?:に|へ|まで)(飛んで|飛び|行き|いき|行く|旅行|旅を|連れて)/);
+   if(journey)return [journey[1].startsWith('飛')?'fly':'travel','space'];
+   if(/(?:昨日|過去|未来)(?:に|へ|まで)(?:行き|いき|戻り|もどり|旅し)/.test(s))return ['travel','time'];
+   if(/海底[へに]行き|水中を移動/.test(s))return ['travel','underwater'];
+   if(/(?:水中|水の中|海中|海の中)で(?:息を(?:し|す|吸)|呼吸(?!を?止))/.test(s))return ['breathe','underwater'];
+   if(/(?:水中|水の中|海中|海の中)[をで]泳/.test(s))return ['swim','underwater'];
+   if(/(?:部屋|室内|家)(?:の中)?で泳/.test(s))return ['swim','indoor'];
+   if(/(?:地面|地中|土の中)[をで]泳/.test(s))return ['swim','ground'];
+ }
 }
 
 // Confidence estimates whether a displayed effect will help at least in part.
